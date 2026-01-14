@@ -7,6 +7,7 @@ interface QuizState {
   questions: Question[];
   currentQuestionIndex: number;
   answers: Record<number, number[]>;
+  durationMinutes: number; // New field
   setExamSession: (sessionId: number, mode: 'Practice' | 'Exam' | 'Custom', questions: Question[]) => void;
   toggleAnswer: (questionId: number, optionId: number) => void;
   nextQuestion: () => void;
@@ -20,7 +21,8 @@ export const useQuizStore = create<QuizState>((set) => ({
   questions: [],
   currentQuestionIndex: 0,
   answers: {},
-  setExamSession: (sessionId, mode, questions) => set({ sessionId, mode, questions, currentQuestionIndex: 0, answers: {} }),
+  durationMinutes: 0,
+  setExamSession: (sessionId, mode, questions) => set({ sessionId, mode, questions, currentQuestionIndex: 0, answers: {}, durationMinutes: 0 }),
   
   toggleAnswer: (questionId, optionId) =>
     set((state) => {
@@ -47,5 +49,5 @@ export const useQuizStore = create<QuizState>((set) => ({
     set((state) => ({
       currentQuestionIndex: Math.max(state.currentQuestionIndex - 1, 0),
     })),
-  resetQuiz: () => set({ sessionId: null, mode: null, questions: [], currentQuestionIndex: 0, answers: {} }),
+  resetQuiz: () => set({ sessionId: null, mode: null, questions: [], currentQuestionIndex: 0, answers: {}, durationMinutes: 0 }),
 }));

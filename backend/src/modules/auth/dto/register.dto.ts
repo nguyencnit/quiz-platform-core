@@ -1,5 +1,5 @@
 export class RegisterDto {
-  email: string;
-  password: string;
-  fullName?: string;
+    email: string;
+    password: string;
+    fullName?: string;
 }

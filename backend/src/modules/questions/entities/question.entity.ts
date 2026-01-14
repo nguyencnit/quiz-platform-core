@@ -1,45 +1,61 @@
-import { Entity, PrimaryGeneratedColumn, Column, OneToMany, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import {
+    Column,
+    CreateDateColumn,
+    Entity,
+    ManyToOne,
+    OneToMany,
+    PrimaryGeneratedColumn,
+    UpdateDateColumn,
+} from 'typeorm';
 import { Option } from './option.entity';
+import { Topic } from './topic.entity';
 
 export enum Difficulty {
-  EASY = 'Easy',
-  MEDIUM = 'Medium',
-  HARD = 'Hard',
+    EASY = 'Easy',
+    MEDIUM = 'Medium',
+    HARD = 'Hard',
 }
 
 @Entity('questions')
 export class Question {
-  @PrimaryGeneratedColumn()
-  id: number;
+    @PrimaryGeneratedColumn()
+    id: number;
 
-  @Column({ type: 'text' })
-  content: string;
+    @Column({ type: 'text' })
+    content: string;
 
-  @Column()
-  topic: string;
+    // Giữ lại field cũ để tương thích ngược tạm thời, nhưng nên dùng topicObj
+    @Column({ nullable: true })
+    topic: string;
 
-  @Column({
-    type: 'enum',
-    enum: Difficulty,
-    default: Difficulty.MEDIUM,
-  })
-  difficulty: Difficulty;
+    @ManyToOne(() => Topic, (topic) => topic.questions, {
+        nullable: true,
+        onDelete: 'SET NULL',
+    })
+    topicObj: Topic;
 
-  @Column({ type: 'text', nullable: true })
-  explanation: string;
+    @Column({
+        type: 'enum',
+        enum: Difficulty,
+        default: Difficulty.MEDIUM,
+    })
+    difficulty: Difficulty;
 
-  @Column({ nullable: true })
-  source: string;
+    @Column({ type: 'text', nullable: true })
+    explanation: string;
 
-  @Column({ nullable: true })
-  externalId: string; // To store original question number
+    @Column({ nullable: true })
+    source: string;
 
-  @OneToMany(() => Option, (option) => option.question, { cascade: true })
-  options: Option[];
+    @Column({ nullable: true })
+    externalId: string;
 
-  @CreateDateColumn()
-  createdAt: Date;
+    @OneToMany(() => Option, (option) => option.question, { cascade: true })
+    options: Option[];
 
-  @UpdateDateColumn()
-  updatedAt: Date;
+    @CreateDateColumn()
+    createdAt: Date;
+
+    @UpdateDateColumn()
+    updatedAt: Date;
 }

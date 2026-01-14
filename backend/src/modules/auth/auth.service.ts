@@ -7,34 +7,39 @@ import { LoginDto } from './dto/login.dto';
 
 @Injectable()
 export class AuthService {
-  constructor(
-    private usersService: UsersService,
-    private jwtService: JwtService,
-  ) {}
+    constructor(
+        private usersService: UsersService,
+        private jwtService: JwtService,
+    ) {}
 
-  async validateUser(email: string, pass: string): Promise<any> {
-    const user = await this.usersService.findOneByEmail(email);
-    if (user && user.password && (await bcrypt.compare(pass, user.password))) {
-      const { password, ...result } = user;
-      return result;
+    async validateUser(email: string, pass: string): Promise<any> {
+        const user = await this.usersService.findOneByEmail(email);
+
+        if (user && user.password) {
+            const isMatch = await bcrypt.compare(pass, user.password);
+            if (isMatch) {
+                const { password, ...result } = user;
+                return result; // Trả về user nếu đúng
+            }
+        }
+
+        return null; // Trả về null nếu sai hoặc không tìm thấy
     }
-    return null;
-  }
 
-  async login(user: any) {
-    const payload = { email: user.email, sub: user.id };
-    return {
-      access_token: this.jwtService.sign(payload),
-    };
-  }
+    async login(user: any) {
+        const payload = { email: user.email, sub: user.id };
+        return {
+            access_token: this.jwtService.sign(payload),
+        };
+    }
 
-  async register(registerDto: RegisterDto) {
-    const hashedPassword = await bcrypt.hash(registerDto.password, 10);
-    const user = await this.usersService.create({
-      ...registerDto,
-      password: hashedPassword,
-    });
-    const { password, ...result } = user;
-    return result;
-  }
+    async register(registerDto: RegisterDto) {
+        const hashedPassword = await bcrypt.hash(registerDto.password, 10);
+        const user = await this.usersService.create({
+            ...registerDto,
+            password: hashedPassword,
+        });
+        const { password, ...result } = user;
+        return result;
+    }
 }

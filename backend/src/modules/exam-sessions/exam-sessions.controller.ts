@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards, Request, Param, Get } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Request, Param, Get, Delete } from '@nestjs/common';
 import { ExamSessionsService } from './exam-sessions.service';
 import { StartExamDto } from './dto/start-exam.dto';
 import { SubmitExamDto } from './dto/submit-exam.dto';
@@ -14,6 +14,11 @@ export class ExamSessionsController {
     return this.examSessionsService.startExam(req.user, startExamDto);
   }
 
+  @Get('history')
+  getHistory(@Request() req: any) {
+      return this.examSessionsService.getHistory(req.user);
+  }
+
   @Post(':id/submit')
   submit(@Request() req: any, @Param('id') id: string, @Body() submitExamDto: SubmitExamDto) {
     return this.examSessionsService.submitExam(+id, submitExamDto, req.user);
@@ -22,5 +27,10 @@ export class ExamSessionsController {
   @Get(':id')
   findOne(@Request() req: any, @Param('id') id: string) {
       return this.examSessionsService.findOne(+id, req.user);
+  }
+
+  @Delete(':id')
+  delete(@Request() req: any, @Param('id') id: string) {
+      return this.examSessionsService.deleteSession(+id, req.user);
   }
 }

@@ -1,27 +1,52 @@
+import { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useQuizStore } from '../../store/useQuizStore';
 import api from '../../services/api';
 
+interface Quiz {
+  id: number;
+  title: string;
+  description: string;
+  durationMinutes: number;
+  questionCount: number;
+}
+
 export default function DashboardPage() {
   const { user, logout } = useAuthStore();
   const { setExamSession } = useQuizStore();
   const navigate = useNavigate();
+  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const startExam = async (mode: 'Practice' | 'Exam' | 'Custom') => {
+  useEffect(() => {
+    const fetchQuizzes = async () => {
+      try {
+        const response = await api.get('/quizzes');
+        setQuizzes(response.data);
+      } catch (error) {
+        console.error('Failed to fetch quizzes', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchQuizzes();
+  }, []);
+
+  const startQuiz = async (quizId: number) => {
     try {
       const response = await api.post('/exam-sessions/start', {
-        mode,
-        // topic: 'S3', // Hardcode for now
-        // questionCount: 10
+        quizId,
+        mode: 'Exam',
       });
       
-      const { sessionId, questions, mode: returnedMode } = response.data;
-      setExamSession(sessionId, returnedMode, questions);
+      const { sessionId, questions, mode, durationMinutes } = response.data;
+      setExamSession(sessionId, mode, questions);
+      useQuizStore.setState({ durationMinutes });
       navigate('/exam');
     } catch (error) {
-      console.error('Failed to start exam', error);
-      alert('Failed to start exam. Please try again.');
+      console.error('Failed to start quiz', error);
+      alert('Failed to start quiz. Please try again.');
     }
   };
 
@@ -35,6 +60,12 @@ export default function DashboardPage() {
               <div className="ml-10 flex items-baseline space-x-4">
                 <Link to="/bookmarks" className="text-gray-500 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium">
                   Bookmarks
+                </Link>
+                <Link to="/history" className="text-gray-500 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium">
+                  History
+                </Link>
+                <Link to="/analytics" className="text-gray-500 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium">
+                  Analytics
                 </Link>
               </div>
             </div>
@@ -53,61 +84,40 @@ export default function DashboardPage() {
 
       <main className="py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {/* Practice Mode Card */}
-            <div className="overflow-hidden rounded-lg bg-white shadow">
-              <div className="px-4 py-5 sm:p-6">
-                <h3 className="text-base font-semibold leading-6 text-gray-900">Practice Mode</h3>
-                <div className="mt-2 max-w-xl text-sm text-gray-500">
-                  <p>Practice questions by topic with immediate feedback and explanations.</p>
+          <h2 className="text-2xl font-bold mb-6">Available Quizzes</h2>
+          {loading ? (
+            <p>Loading quizzes...</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {quizzes.map((quiz) => (
+                <div key={quiz.id} className="overflow-hidden rounded-lg bg-white shadow">
+                  <div className="px-4 py-5 sm:p-6">
+                    <h3 className="text-base font-semibold leading-6 text-gray-900">{quiz.title}</h3>
+                    <div className="mt-2 max-w-xl text-sm text-gray-500">
+                      <p>{quiz.description}</p>
+                      <p className="mt-2 text-xs text-gray-400">
+                        {quiz.questionCount} questions | {quiz.durationMinutes} minutes
+                      </p>
+                    </div>
+                    <div className="mt-5 flex gap-3">
+                      <button 
+                        onClick={() => startQuiz(quiz.id)}
+                        className="flex-1 inline-flex justify-center items-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                      >
+                        Start Quiz
+                      </button>
+                      <Link
+                        to={`/analytics/quiz/${quiz.id}`}
+                        className="inline-flex justify-center items-center rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+                      >
+                        Analytics
+                      </Link>
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-5">
-                  <button 
-                    onClick={() => startExam('Practice')}
-                    className="inline-flex items-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-                  >
-                    Start Practice
-                  </button>
-                </div>
-              </div>
+              ))}
             </div>
-
-            {/* Exam Mode Card */}
-            <div className="overflow-hidden rounded-lg bg-white shadow">
-              <div className="px-4 py-5 sm:p-6">
-                <h3 className="text-base font-semibold leading-6 text-gray-900">Exam Mode</h3>
-                <div className="mt-2 max-w-xl text-sm text-gray-500">
-                  <p>Simulate the real exam environment with timed sessions and no immediate feedback.</p>
-                </div>
-                <div className="mt-5">
-                  <button 
-                    onClick={() => startExam('Exam')}
-                    className="inline-flex items-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-                  >
-                    Start Exam
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Custom Quiz Card */}
-            <div className="overflow-hidden rounded-lg bg-white shadow">
-              <div className="px-4 py-5 sm:p-6">
-                <h3 className="text-base font-semibold leading-6 text-gray-900">Custom Quiz</h3>
-                <div className="mt-2 max-w-xl text-sm text-gray-500">
-                  <p>Create a custom quiz based on specific topics and difficulty levels.</p>
-                </div>
-                <div className="mt-5">
-                  <button 
-                    onClick={() => startExam('Custom')}
-                    className="inline-flex items-center rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-                  >
-                    Create Custom
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </main>
     </div>

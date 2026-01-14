@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
-import type { ExamResult } from '../../types/quiz.types';
+import type { ExamResult, UserAnswer } from '../../types/quiz.types';
 
 export default function ResultPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const [result, setResult] = useState<ExamResult | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -29,12 +30,56 @@ export default function ResultPage() {
   if (!result) return <div className="p-8 text-center">Result not found</div>;
 
   const percentage = Math.round((result.score / result.totalQuestions) * 100);
-  const isPassed = percentage >= 72; // AWS passing score is usually around 720/1000
+  const isPassed = percentage >= 72;
+
+  const questionStatus: Record<number, 'correct' | 'incorrect' | 'skipped'> = {};
+  
+  const answersByQuestion: Record<number, UserAnswer[]> = {};
+  result.userAnswers.forEach(ans => {
+      if (!answersByQuestion[ans.question.id]) {
+          answersByQuestion[ans.question.id] = [];
+      }
+      answersByQuestion[ans.question.id].push(ans);
+  });
+
+  const uniqueQuestions = Array.from(new Set(result.userAnswers.map(a => a.question.id)))
+    .map(qId => result.userAnswers.find(a => a.question.id === qId)?.question)
+    .filter((q): q is NonNullable<typeof q> => !!q)
+    .sort((a, b) => a.id - b.id);
+
+  uniqueQuestions.forEach(q => {
+      const userAns = answersByQuestion[q.id] || [];
+      // Filter out undefined/null selectedOption
+      const selectedOptionIds = userAns
+          .map(ua => ua.selectedOption?.id)
+          .filter((id): id is number => id !== undefined);
+          
+      const correctOptionIds = q.options.filter(o => o.isCorrect).map(o => o.id);
+      
+      const isSkipped = selectedOptionIds.length === 0;
+      
+      const isFullyCorrect = 
+          !isSkipped &&
+          correctOptionIds.every(id => selectedOptionIds.includes(id)) &&
+          selectedOptionIds.every(id => correctOptionIds.includes(id));
+      
+      if (isSkipped) {
+          questionStatus[q.id] = 'skipped';
+      } else if (isFullyCorrect) {
+          questionStatus[q.id] = 'correct';
+      } else {
+          questionStatus[q.id] = 'incorrect';
+      }
+  });
+
+  const handleReviewClick = (questionId: number) => {
+      navigate(`/review/${id}#question-${questionId}`);
+  };
 
   return (
     <div className="min-h-screen bg-gray-100 py-10 px-4 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-3xl">
-        <div className="overflow-hidden rounded-lg bg-white shadow">
+      <div className="mx-auto max-w-4xl">
+        <div className="overflow-hidden rounded-lg bg-white shadow mb-8">
           <div className="px-4 py-5 sm:p-6 text-center">
             <h2 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
               Exam Result
@@ -66,10 +111,41 @@ export default function ResultPage() {
                 to={`/review/${id}`}
                 className="rounded-md bg-white px-3.5 py-2.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
               >
-                Review Answers
+                Review All Answers
               </Link>
             </div>
           </div>
+        </div>
+
+        {/* Question Analysis Grid */}
+        <div className="overflow-hidden rounded-lg bg-white shadow">
+            <div className="px-4 py-5 sm:p-6">
+                <h3 className="text-lg font-medium leading-6 text-gray-900 mb-4">Question Analysis</h3>
+                <div className="grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 gap-3">
+                    {uniqueQuestions.map((q, index) => {
+                        const status = questionStatus[q.id];
+                        let bgClass = 'bg-gray-200 text-gray-700'; // Skipped/Default
+                        if (status === 'correct') bgClass = 'bg-green-500 text-white';
+                        if (status === 'incorrect') bgClass = 'bg-red-400 text-white';
+
+                        return (
+                            <button
+                                key={q.id}
+                                onClick={() => handleReviewClick(q.id)}
+                                className={`flex items-center justify-center h-10 w-10 rounded-md font-semibold text-sm ${bgClass} hover:opacity-80 transition-opacity`}
+                                title={`Question ${index + 1}: ${status}`}
+                            >
+                                {index + 1}
+                            </button>
+                        );
+                    })}
+                </div>
+                <div className="mt-6 flex gap-4 text-sm text-gray-500 justify-center sm:justify-start">
+                    <div className="flex items-center gap-2"><div className="w-4 h-4 bg-green-500 rounded"></div> Correct</div>
+                    <div className="flex items-center gap-2"><div className="w-4 h-4 bg-red-400 rounded"></div> Incorrect</div>
+                    <div className="flex items-center gap-2"><div className="w-4 h-4 bg-gray-200 rounded"></div> Skipped</div>
+                </div>
+            </div>
         </div>
       </div>
     </div>

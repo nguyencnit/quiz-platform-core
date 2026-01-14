@@ -1,17 +1,19 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne } from 'typeorm';
+import { Column, Entity, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { Question } from './question.entity';
 
 @Entity('options')
 export class Option {
-  @PrimaryGeneratedColumn()
-  id: number;
+    @PrimaryGeneratedColumn()
+    id: number;
 
-  @Column({ type: 'text' })
-  content: string;
+    @Column({ type: 'text' })
+    content: string;
 
-  @Column({ default: false })
-  isCorrect: boolean;
+    @Column({ default: false })
+    isCorrect: boolean;
 
-  @ManyToOne(() => Question, (question) => question.options, { onDelete: 'CASCADE' })
-  question: Question;
+    @ManyToOne(() => Question, (question) => question.options, {
+        onDelete: 'CASCADE',
+    })
+    question: Question;
 }

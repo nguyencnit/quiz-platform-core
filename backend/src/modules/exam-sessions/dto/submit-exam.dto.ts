@@ -1,8 +1,8 @@
 export class SubmitAnswerDto {
-  questionId: number;
-  selectedOptionId: number;
+    questionId: number;
+    selectedOptionId: number;
 }
 
 export class SubmitExamDto {
-  answers: SubmitAnswerDto[];
+    answers: SubmitAnswerDto[];
 }

@@ -7,6 +7,9 @@ import ExamRoomPage from './pages/exam/ExamRoomPage';
 import ResultPage from './pages/result/ResultPage';
 import ReviewPage from './pages/result/ReviewPage';
 import BookmarksPage from './pages/dashboard/BookmarksPage';
+import HistoryPage from './pages/dashboard/HistoryPage';
+import AnalyticsPage from './pages/dashboard/AnalyticsPage';
+import QuizAnalyticsPage from './pages/dashboard/QuizAnalyticsPage';
 
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -56,6 +59,30 @@ function App() {
           element={
             <PrivateRoute>
               <BookmarksPage />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/history"
+          element={
+            <PrivateRoute>
+              <HistoryPage />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/analytics"
+          element={
+            <PrivateRoute>
+              <AnalyticsPage />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/analytics/quiz/:id"
+          element={
+            <PrivateRoute>
+              <QuizAnalyticsPage />
             </PrivateRoute>
           }
         />

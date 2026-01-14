@@ -6,9 +6,9 @@ import { Question } from './entities/question.entity';
 import { Option } from './entities/option.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Question, Option])],
-  controllers: [QuestionsController],
-  providers: [QuestionsService],
-  exports: [QuestionsService],
+    imports: [TypeOrmModule.forFeature([Question, Option])],
+    controllers: [QuestionsController],
+    providers: [QuestionsService],
+    exports: [QuestionsService],
 })
 export class QuestionsModule {}

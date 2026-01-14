@@ -15,21 +15,46 @@ services:
     volumes:
       - db_data:/var/lib/mysql
     command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - quiz-network
 
-  # Backend service (Commented out for local development)
-  # backend:
-  #   build:
-  #     context: ./backend
-  #     dockerfile: Dockerfile
-  #   volumes:
-  #     - ./backend:/usr/src/app
-  #     - /usr/src/app/node_modules
-  #   ports:
-  #     - '3000:3000'
-  #   depends_on:
-  #     - db
-  #   environment:
-  #     DATABASE_URL: mysql://user:password123@db:3306/quiz_platform_db
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: quiz_platform_backend
+    restart: always
+    ports:
+      - '3000:3000'
+    depends_on:
+      - db
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USERNAME: user
+      DB_PASSWORD: password123
+      DB_DATABASE: quiz_platform_db
+      JWT_SECRET: supersecretkey123
+      JWT_EXPIRATION: 1d
+    networks:
+      - quiz-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: quiz_platform_frontend
+    restart: always
+    ports:
+      - '80:80'
+    depends_on:
+      - backend
+    networks:
+      - quiz-network
 
 volumes:
   db_data:
+
+networks:
+  quiz-network:
+    driver: bridge

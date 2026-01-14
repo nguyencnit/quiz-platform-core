@@ -8,6 +8,8 @@ import { AuthModule } from './modules/auth/auth.module';
 import { QuestionsModule } from './modules/questions/questions.module';
 import { ExamSessionsModule } from './modules/exam-sessions/exam-sessions.module';
 import { BookmarksModule } from './modules/bookmarks/bookmarks.module';
+import { QuizzesModule } from './modules/quizzes/quizzes.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 
 @Module({
   imports: [
@@ -33,6 +35,8 @@ import { BookmarksModule } from './modules/bookmarks/bookmarks.module';
     QuestionsModule,
     ExamSessionsModule,
     BookmarksModule,
+    QuizzesModule,
+    AnalyticsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

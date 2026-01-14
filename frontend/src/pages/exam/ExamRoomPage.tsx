@@ -3,10 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { useQuizStore } from '../../store/useQuizStore';
 import api from '../../services/api';
 import Timer from '../../components/quiz/Timer';
+import QuestionStats from '../../components/quiz/QuestionStats';
 
 interface SubmitAnswerPayload {
     questionId: number;
-    selectedOptionId: number;
+    selectedOptionId: number | null;
 }
 
 export default function ExamRoomPage() {
@@ -17,6 +18,7 @@ export default function ExamRoomPage() {
     answers,
     sessionId,
     mode,
+    durationMinutes,
     toggleAnswer,
     nextQuestion,
     prevQuestion,
@@ -25,6 +27,7 @@ export default function ExamRoomPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showExplanation, setShowExplanation] = useState(false);
   const [isBookmarked, setIsBookmarked] = useState(false);
+  const [isFinished, setIsFinished] = useState(false); // Flag to prevent redirect to dashboard
 
   const currentQuestion = questions[currentQuestionIndex];
   const isLastQuestion = currentQuestionIndex === questions.length - 1;
@@ -32,17 +35,17 @@ export default function ExamRoomPage() {
 
   useEffect(() => {
     setShowExplanation(false);
-    // Check bookmark status when question changes
     if (currentQuestion) {
         checkBookmarkStatus(currentQuestion.id);
     }
   }, [currentQuestionIndex, currentQuestion]);
 
   useEffect(() => {
-    if (!sessionId || questions.length === 0) {
+    // Only redirect to dashboard if session is missing AND we are not in finished state
+    if ((!sessionId || questions.length === 0) && !isFinished) {
       navigate('/');
     }
-  }, [sessionId, questions, navigate]);
+  }, [sessionId, questions, navigate, isFinished]);
 
   const checkBookmarkStatus = async (questionId: number) => {
       try {
@@ -74,31 +77,62 @@ export default function ExamRoomPage() {
     }
   };
 
-  const handleSubmit = async () => {
-    if (!sessionId) return;
-    setIsSubmitting(true);
-    try {
+  const prepareSubmitData = () => {
       const submitAnswers: SubmitAnswerPayload[] = [];
-      Object.entries(answers).forEach(([questionId, selectedOptionIds]) => {
-        selectedOptionIds.forEach(optionId => {
-            submitAnswers.push({
-                questionId: Number(questionId),
-                selectedOptionId: Number(optionId),
-            });
-        });
-      });
-
-      const submitData = {
-        answers: submitAnswers,
-      };
       
-      await api.post(`/exam-sessions/${sessionId}/submit`, submitData);
-      resetQuiz();
-      navigate(`/result/${sessionId}`);
-    } catch (error) {
-      console.error('Failed to submit exam', error);
-      setIsSubmitting(false);
+      questions.forEach(q => {
+          const selectedOptionIds = answers[q.id];
+          
+          if (selectedOptionIds && selectedOptionIds.length > 0) {
+              selectedOptionIds.forEach(optionId => {
+                  submitAnswers.push({
+                      questionId: q.id,
+                      selectedOptionId: optionId,
+                  });
+              });
+          } else {
+              submitAnswers.push({
+                  questionId: q.id,
+                  selectedOptionId: null,
+              });
+          }
+      });
+      
+      return { answers: submitAnswers };
+  };
+
+  const submitExamToBackend = async () => {
+      if (!sessionId) return;
+      setIsSubmitting(true);
+      setIsFinished(true); // Set flag immediately to prevent useEffect redirect
+      
+      try {
+          const submitData = prepareSubmitData();
+          await api.post(`/exam-sessions/${sessionId}/submit`, submitData);
+          
+          const finishedSessionId = sessionId;
+          
+          // Reset store AFTER setting isFinished
+          resetQuiz();
+          
+          // Navigate to result page
+          navigate(`/result/${finishedSessionId}`, { replace: true });
+      } catch (error) {
+          console.error('Failed to submit exam', error);
+          alert('Failed to submit exam. Please try again.');
+          setIsSubmitting(false);
+          setIsFinished(false); // Revert flag on error
+      }
+  };
+
+  const handleSubmit = async () => {
+    if (window.confirm('Are you sure you want to finish the exam and submit your answers?')) {
+        await submitExamToBackend();
     }
+  };
+
+  const handleTimeUp = async () => {
+      await submitExamToBackend();
   };
 
   if (!currentQuestion) return <div>Loading...</div>;
@@ -112,99 +146,124 @@ export default function ExamRoomPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 py-10 px-4 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-6 flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-gray-900">
-              Question {currentQuestionIndex + 1} of {questions.length}
-            </h2>
-            <div className="text-sm text-gray-500">
-              Topic: {currentQuestion.topic}
+    <div className="flex flex-col h-screen bg-gray-100">
+      {/* Header Section - Fixed */}
+      <div className="flex-none bg-gray-100 px-4 sm:px-6 lg:px-8 py-4">
+        <div className="mx-auto max-w-3xl">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">
+                Question {currentQuestionIndex + 1} of {questions.length}
+              </h2>
+              <div className="text-sm text-gray-500">
+                Topic: {currentQuestion.topic}
+              </div>
             </div>
-          </div>
-          
-          <div className="flex items-center gap-4">
-             {mode === 'Exam' && (
-                <Timer durationInSeconds={130 * 60} onTimeUp={handleSubmit} />
-             )}
-             <button 
-                onClick={toggleBookmark}
-                className={`p-2 rounded-full hover:bg-gray-200 ${isBookmarked ? 'text-yellow-500' : 'text-gray-400'}`}
-                title={isBookmarked ? "Remove Bookmark" : "Bookmark Question"}
-             >
-                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6">
-                  <path fillRule="evenodd" d="M6.32 2.577a49.255 49.255 0 0111.36 0c1.497.174 2.57 1.46 2.57 2.93V21a.75.75 0 01-1.085.67L12 18.089l-7.165 3.583A.75.75 0 013.75 21V5.507c0-1.47 1.073-2.756 2.57-2.93z" clipRule="evenodd" />
-                </svg>
-             </button>
+            
+            <div className="flex items-center gap-4">
+               {mode === 'Exam' && durationMinutes > 0 && (
+                  <Timer durationInSeconds={durationMinutes * 60} onTimeUp={handleTimeUp} />
+               )}
+               
+               <button 
+                  onClick={toggleBookmark}
+                  className={`p-2 rounded-full hover:bg-gray-200 ${isBookmarked ? 'text-yellow-500' : 'text-gray-400'}`}
+                  title={isBookmarked ? "Remove Bookmark" : "Bookmark Question"}
+               >
+                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6">
+                    <path fillRule="evenodd" d="M6.32 2.577a49.255 49.255 0 0111.36 0c1.497.174 2.57 1.46 2.57 2.93V21a.75.75 0 01-1.085.67L12 18.089l-7.165 3.583A.75.75 0 013.75 21V5.507c0-1.47 1.073-2.756 2.57-2.93z" clipRule="evenodd" />
+                  </svg>
+               </button>
+
+               <button
+                  onClick={handleSubmit}
+                  disabled={isSubmitting}
+                  className="rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:opacity-50"
+               >
+                  {isSubmitting ? 'Submitting...' : 'Finish'}
+               </button>
+            </div>
           </div>
         </div>
+      </div>
 
-        <div className="overflow-hidden rounded-lg bg-white shadow">
-          <div className="px-4 py-5 sm:p-6">
-            <div className="prose max-w-none">
-              <p className="text-lg font-medium text-gray-900 whitespace-pre-wrap">{currentQuestion.content}</p>
-            </div>
+      {/* Main Content - Scrollable */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 pb-4">
+        <div className="mx-auto max-w-3xl h-full flex flex-col">
+          <div className="flex-1 overflow-hidden rounded-t-lg bg-white shadow flex flex-col">
+            <div className="flex-1 overflow-y-auto px-4 py-5 sm:p-6">
+              <div className="prose max-w-none">
+                <p className="text-lg font-medium text-gray-900 whitespace-pre-wrap">{currentQuestion.content}</p>
+              </div>
 
-            <div className="mt-6 space-y-4">
-              {currentQuestion.options.map((option) => {
-                const isSelected = currentSelectedOptions.includes(option.id);
-                
-                let optionStyle = isSelected
-                        ? 'border-indigo-600 ring-2 ring-indigo-600 bg-indigo-50'
-                        : 'border-gray-300 hover:border-gray-400';
-                
-                if (showExplanation) {
-                    const isCorrect = option.isCorrect;
-                    if (isCorrect) {
-                        optionStyle = 'bg-green-50 border-green-500 ring-1 ring-green-500';
-                    } else if (isSelected && !isCorrect) {
-                        optionStyle = 'bg-red-50 border-red-500 ring-1 ring-red-500';
-                    } else {
-                        optionStyle = 'border-gray-200 opacity-50';
-                    }
-                }
+              <div className="mt-6 space-y-4">
+                {currentQuestion.options.map((option, index) => {
+                  const isSelected = currentSelectedOptions.includes(option.id);
+                  const label = String.fromCharCode(65 + index);
+                  
+                  let optionStyle = isSelected
+                          ? 'border-indigo-600 ring-2 ring-indigo-600 bg-indigo-50'
+                          : 'border-gray-300 hover:border-gray-400';
+                  
+                  if (showExplanation) {
+                      const isCorrect = option.isCorrect;
+                      if (isCorrect) {
+                          optionStyle = 'bg-green-50 border-green-500 ring-1 ring-green-500';
+                      } else if (isSelected && !isCorrect) {
+                          optionStyle = 'bg-red-50 border-red-500 ring-1 ring-red-500';
+                      } else {
+                          optionStyle = 'border-gray-200 opacity-50';
+                      }
+                  }
 
-                return (
-                  <div
-                    key={option.id}
-                    className={`relative flex cursor-pointer rounded-lg border p-4 shadow-sm focus:outline-none ${optionStyle}`}
-                    onClick={() => handleOptionSelect(option.id)}
-                  >
-                    <div className="flex flex-1">
-                      <div className="flex flex-col">
+                  return (
+                    <div
+                      key={option.id}
+                      className={`relative flex items-center cursor-pointer rounded-lg border p-4 shadow-sm focus:outline-none ${optionStyle}`}
+                      onClick={() => handleOptionSelect(option.id)}
+                    >
+                      <div
+                        className={`h-5 w-5 rounded border flex items-center justify-center mr-4 flex-shrink-0 ${
+                          isSelected
+                            ? 'border-indigo-600 bg-indigo-600'
+                            : 'border-gray-300 bg-white'
+                        }`}
+                      >
+                        {isSelected && (
+                          <svg className="h-3 w-3 text-white" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                          </svg>
+                        )}
+                      </div>
+                      <div className="flex flex-1">
+                        <span className="font-bold mr-2">{label}.</span>
                         <span className="block text-sm font-medium text-gray-900">
                           {option.content}
                         </span>
                       </div>
                     </div>
-                    <div
-                      className={`h-5 w-5 rounded border flex items-center justify-center ml-3 ${
-                        isSelected
-                          ? 'border-indigo-600 bg-indigo-600'
-                          : 'border-gray-300 bg-white'
-                      }`}
-                    >
-                      {isSelected && (
-                        <svg className="h-3 w-3 text-white" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                        </svg>
+                  );
+                })}
+              </div>
+
+              {showExplanation && (
+                  <div className="mt-6">
+                      {currentQuestion.explanation && (
+                        <div className="rounded-md bg-blue-50 p-4 mb-4">
+                          <h4 className="text-sm font-bold text-blue-800">Explanation:</h4>
+                          <p className="mt-2 text-sm text-blue-700 whitespace-pre-wrap">{currentQuestion.explanation}</p>
+                        </div>
                       )}
-                    </div>
+                      
+                      {/* Show Stats */}
+                      <QuestionStats questionId={currentQuestion.id} />
                   </div>
-                );
-              })}
+              )}
             </div>
-
-            {showExplanation && currentQuestion.explanation && (
-                <div className="mt-6 rounded-md bg-blue-50 p-4">
-                  <h4 className="text-sm font-bold text-blue-800">Explanation:</h4>
-                  <p className="mt-2 text-sm text-blue-700 whitespace-pre-wrap">{currentQuestion.explanation}</p>
-                </div>
-            )}
-
           </div>
-          <div className="bg-gray-50 px-4 py-4 sm:px-6 flex justify-between items-center">
+          
+          {/* Footer Navigation */}
+          <div className="flex-none bg-gray-50 px-4 py-4 sm:px-6 flex justify-between items-center rounded-b-lg shadow border-t border-gray-200">
             <button
               type="button"
               disabled={isFirstQuestion}
