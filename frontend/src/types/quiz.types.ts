@@ -1,7 +1,7 @@
 export interface Option {
   id: number;
   content: string;
-  isCorrect?: boolean; // Optional because it might be hidden during exam
+  isCorrect?: boolean;
 }
 
 export interface Question {
@@ -11,6 +11,9 @@ export interface Question {
   difficulty: string;
   explanation?: string;
   options: Option[];
+  topicObj?: { id: number; name: string };
+  externalId?: string;
+  source?: string;
 }
 
 export interface ExamSession {

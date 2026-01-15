@@ -12656,12 +12656,15 @@ Suggested Answer: CD 🗳️
 A. Create a network ACL for the public subnet. Add a rule to deny outbound traffic to 0.0.0.0/0 on port 3306.
 
 B. Create a security group for the DB instance. Add a rule to allow traffic from the public subnet CIDR block on port
+
 3306.
 
 C. Create a security group for the web servers in the public subnet. Add a rule to allow traffic from 0.0.0.0/0 on port
+
 443.
 
 D. Create a security group for the DB instance. Add a rule to allow traffic from the web servers’ security group on port
+
 3306.
 
 E. Create a security group for the DB instance. Add a rule to deny all traffic except traffic from the web servers’

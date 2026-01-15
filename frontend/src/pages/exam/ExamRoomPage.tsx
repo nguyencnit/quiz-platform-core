@@ -4,6 +4,9 @@ import { useQuizStore } from '../../store/useQuizStore';
 import api from '../../services/api';
 import Timer from '../../components/quiz/Timer';
 import QuestionStats from '../../components/quiz/QuestionStats';
+import HighlightableText from '../../components/quiz/HighlightableText';
+import JsonViewModal from '../../components/common/JsonViewModal';
+import ReactMarkdown from 'react-markdown'; // Import ReactMarkdown
 
 interface SubmitAnswerPayload {
     questionId: number;
@@ -27,7 +30,9 @@ export default function ExamRoomPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showExplanation, setShowExplanation] = useState(false);
   const [isBookmarked, setIsBookmarked] = useState(false);
-  const [isFinished, setIsFinished] = useState(false); // Flag to prevent redirect to dashboard
+  const [isFinished, setIsFinished] = useState(false);
+  const [highlights, setHighlights] = useState<any[]>([]);
+  const [jsonModalOpen, setJsonModalOpen] = useState(false);
 
   const currentQuestion = questions[currentQuestionIndex];
   const isLastQuestion = currentQuestionIndex === questions.length - 1;
@@ -37,11 +42,11 @@ export default function ExamRoomPage() {
     setShowExplanation(false);
     if (currentQuestion) {
         checkBookmarkStatus(currentQuestion.id);
+        fetchHighlights(currentQuestion.id);
     }
   }, [currentQuestionIndex, currentQuestion]);
 
   useEffect(() => {
-    // Only redirect to dashboard if session is missing AND we are not in finished state
     if ((!sessionId || questions.length === 0) && !isFinished) {
       navigate('/');
     }
@@ -53,6 +58,15 @@ export default function ExamRoomPage() {
           setIsBookmarked(res.data.isBookmarked);
       } catch (error) {
           console.error('Failed to check bookmark status', error);
+      }
+  };
+
+  const fetchHighlights = async (questionId: number) => {
+      try {
+          const res = await api.get(`/highlights/question/${questionId}`);
+          setHighlights(res.data);
+      } catch (error) {
+          console.error('Failed to fetch highlights', error);
       }
   };
 
@@ -104,24 +118,20 @@ export default function ExamRoomPage() {
   const submitExamToBackend = async () => {
       if (!sessionId) return;
       setIsSubmitting(true);
-      setIsFinished(true); // Set flag immediately to prevent useEffect redirect
+      setIsFinished(true);
       
       try {
           const submitData = prepareSubmitData();
           await api.post(`/exam-sessions/${sessionId}/submit`, submitData);
           
           const finishedSessionId = sessionId;
-          
-          // Reset store AFTER setting isFinished
           resetQuiz();
-          
-          // Navigate to result page
           navigate(`/result/${finishedSessionId}`, { replace: true });
       } catch (error) {
           console.error('Failed to submit exam', error);
           alert('Failed to submit exam. Please try again.');
           setIsSubmitting(false);
-          setIsFinished(false); // Revert flag on error
+          setIsFinished(false);
       }
   };
 
@@ -135,10 +145,43 @@ export default function ExamRoomPage() {
       await submitExamToBackend();
   };
 
+  const onHighlightAdded = (newHighlight: any) => {
+      setHighlights([...highlights, newHighlight]);
+  };
+
+  const onHighlightRemoved = (id: number) => {
+      setHighlights(highlights.filter(h => h.id !== id));
+  };
+
+  const getFormattedJson = () => {
+      if (!currentQuestion) return {};
+      
+      const answers: Record<string, string> = {};
+      let correctAnswer = '';
+
+      currentQuestion.options.forEach((opt, index) => {
+          const label = String.fromCharCode(65 + index);
+          answers[label] = opt.content;
+          if (opt.isCorrect) {
+              correctAnswer += correctAnswer ? `, ${label}` : label;
+          }
+      });
+
+      return {
+          exam: "AWS Certified Solutions Architect - Associate SAA-C03",
+          topic: currentQuestion.topicObj?.id || 1,
+          question_number: currentQuestion.externalId ? parseInt(currentQuestion.externalId) : currentQuestion.id,
+          question: currentQuestion.content,
+          answers: answers,
+          correct_answer: correctAnswer,
+          timestamp: new Date().toLocaleString(),
+          source: currentQuestion.source || "N/A"
+      };
+  };
+
   if (!currentQuestion) return <div>Loading...</div>;
 
   const currentSelectedOptions = answers[currentQuestion.id] || [];
-  
   const isPracticeMode = mode === 'Practice';
   
   const checkAnswer = () => {
@@ -147,7 +190,7 @@ export default function ExamRoomPage() {
 
   return (
     <div className="flex flex-col h-screen bg-gray-100">
-      {/* Header Section - Fixed */}
+      {/* Header Section */}
       <div className="flex-none bg-gray-100 px-4 sm:px-6 lg:px-8 py-4">
         <div className="mx-auto max-w-3xl">
           <div className="flex items-center justify-between">
@@ -165,6 +208,16 @@ export default function ExamRoomPage() {
                   <Timer durationInSeconds={durationMinutes * 60} onTimeUp={handleTimeUp} />
                )}
                
+               <button 
+                  onClick={() => setJsonModalOpen(true)}
+                  className="p-2 rounded-full hover:bg-gray-200 text-gray-500"
+                  title="View JSON"
+               >
+                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5" />
+                   </svg>
+               </button>
+
                <button 
                   onClick={toggleBookmark}
                   className={`p-2 rounded-full hover:bg-gray-200 ${isBookmarked ? 'text-yellow-500' : 'text-gray-400'}`}
@@ -187,13 +240,28 @@ export default function ExamRoomPage() {
         </div>
       </div>
 
-      {/* Main Content - Scrollable */}
+      {/* Main Content */}
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 pb-4">
         <div className="mx-auto max-w-3xl h-full flex flex-col">
           <div className="flex-1 overflow-hidden rounded-t-lg bg-white shadow flex flex-col">
             <div className="flex-1 overflow-y-auto px-4 py-5 sm:p-6">
-              <div className="prose max-w-none">
-                <p className="text-lg font-medium text-gray-900 whitespace-pre-wrap">{currentQuestion.content}</p>
+              <div className="prose max-w-none text-lg font-medium text-gray-900">
+                  {/* Use ReactMarkdown for content to render images */}
+                  {/* Note: HighlightableText wraps plain text. If we use Markdown, highlighting becomes complex. */}
+                  {/* For now, let's render Markdown directly if it contains image, otherwise use HighlightableText */}
+                  {/* Or better: Render Markdown, but disable highlighting on images */}
+                  
+                  {currentQuestion.content.includes('![') ? (
+                      <ReactMarkdown>{currentQuestion.content}</ReactMarkdown>
+                  ) : (
+                      <HighlightableText 
+                          text={currentQuestion.content}
+                          questionId={currentQuestion.id}
+                          highlights={highlights.filter(h => !h.option)}
+                          onHighlightAdded={onHighlightAdded}
+                          onHighlightRemoved={onHighlightRemoved}
+                      />
+                  )}
               </div>
 
               <div className="mt-6 space-y-4">
@@ -237,9 +305,16 @@ export default function ExamRoomPage() {
                       </div>
                       <div className="flex flex-1">
                         <span className="font-bold mr-2">{label}.</span>
-                        <span className="block text-sm font-medium text-gray-900">
-                          {option.content}
-                        </span>
+                        <div className="block text-sm font-medium text-gray-900 w-full">
+                            <HighlightableText 
+                                text={option.content}
+                                questionId={currentQuestion.id}
+                                optionId={option.id}
+                                highlights={highlights.filter(h => h.option?.id === option.id)}
+                                onHighlightAdded={onHighlightAdded}
+                                onHighlightRemoved={onHighlightRemoved}
+                            />
+                        </div>
                       </div>
                     </div>
                   );
@@ -251,11 +326,11 @@ export default function ExamRoomPage() {
                       {currentQuestion.explanation && (
                         <div className="rounded-md bg-blue-50 p-4 mb-4">
                           <h4 className="text-sm font-bold text-blue-800">Explanation:</h4>
-                          <p className="mt-2 text-sm text-blue-700 whitespace-pre-wrap">{currentQuestion.explanation}</p>
+                          <div className="mt-2 text-sm text-blue-700 whitespace-pre-wrap">
+                              <ReactMarkdown>{currentQuestion.explanation}</ReactMarkdown>
+                          </div>
                         </div>
                       )}
-                      
-                      {/* Show Stats */}
                       <QuestionStats questionId={currentQuestion.id} />
                   </div>
               )}
@@ -309,6 +384,12 @@ export default function ExamRoomPage() {
           </div>
         </div>
       </div>
+
+      <JsonViewModal 
+        isOpen={jsonModalOpen} 
+        onClose={() => setJsonModalOpen(false)} 
+        data={getFormattedJson()} 
+      />
     </div>
   );
 }

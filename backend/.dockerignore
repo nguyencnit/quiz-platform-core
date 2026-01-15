@@ -1,0 +1,15 @@
+node_modules
+dist
+coverage
+test
+.git
+.gitignore
+.env
+.env.*
+Dockerfile
+README.md
+nest-cli.json
+tsconfig.build.json
+tsconfig.json
+.eslintrc.js
+.prettierrc

@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../../services/api';
 import { useAuthStore } from '../../store/useAuthStore';
+import toast from 'react-hot-toast';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
   const navigate = useNavigate();
   const login = useAuthStore((state) => state.login);
 
@@ -16,15 +16,22 @@ export default function LoginPage() {
       const response = await api.post('/auth/login', { email, password });
       const { access_token } = response.data;
       
-      // Fetch user profile after login
       const profileRes = await api.get('/users/profile', {
         headers: { Authorization: `Bearer ${access_token}` }
       });
       
-      login(profileRes.data, access_token);
-      navigate('/');
+      const user = profileRes.data;
+      login(user, access_token);
+      
+      toast.success(`Welcome back, ${user.fullName || user.email}!`);
+      
+      if (user.role === 'admin') {
+          navigate('/admin');
+      } else {
+          navigate('/');
+      }
     } catch (err) {
-      setError('Invalid email or password');
+      toast.error('Invalid email or password');
     }
   };
 
@@ -60,7 +67,13 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {error && <div className="text-red-500 text-sm text-center">{error}</div>}
+          <div className="flex items-center justify-end">
+            <div className="text-sm">
+              <Link to="/forgot-password" className="font-medium text-indigo-600 hover:text-indigo-500">
+                Forgot your password?
+              </Link>
+            </div>
+          </div>
 
           <div>
             <button

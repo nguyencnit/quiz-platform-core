@@ -3,6 +3,8 @@ import { useParams, Link, useLocation } from 'react-router-dom';
 import api from '../../services/api';
 import type { ExamResult, UserAnswer } from '../../types/quiz.types';
 import QuestionStats from '../../components/quiz/QuestionStats';
+import JsonViewModal from '../../components/common/JsonViewModal';
+import ReactMarkdown from 'react-markdown';
 
 export default function ReviewPage() {
   const { id } = useParams<{ id: string }>();
@@ -10,6 +12,7 @@ export default function ReviewPage() {
   const [result, setResult] = useState<ExamResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [jsonModalOpen, setJsonModalOpen] = useState(false);
 
   useEffect(() => {
     const fetchResult = async () => {
@@ -28,12 +31,17 @@ export default function ReviewPage() {
     }
   }, [id]);
 
-  // Handle initial navigation from Result Page (via hash)
+  const getUniqueQuestions = (examResult: ExamResult) => {
+      return Array.from(new Set(examResult.userAnswers.map(a => a.question.id)))
+        .map(qId => examResult.userAnswers.find(a => a.question.id === qId)?.question)
+        .filter((q): q is NonNullable<typeof q> => !!q)
+        .sort((a, b) => a.id - b.id);
+  };
+
   useEffect(() => {
       if (!loading && result && location.hash) {
           const questionId = parseInt(location.hash.replace('#question-', ''), 10);
           if (!isNaN(questionId)) {
-              // Find index of this question
               const uniqueQuestions = getUniqueQuestions(result);
               const index = uniqueQuestions.findIndex(q => q.id === questionId);
               if (index !== -1) {
@@ -42,13 +50,6 @@ export default function ReviewPage() {
           }
       }
   }, [loading, result, location.hash]);
-
-  const getUniqueQuestions = (examResult: ExamResult) => {
-      return Array.from(new Set(examResult.userAnswers.map(a => a.question.id)))
-        .map(qId => examResult.userAnswers.find(a => a.question.id === qId)?.question)
-        .filter((q): q is NonNullable<typeof q> => !!q)
-        .sort((a, b) => a.id - b.id);
-  };
 
   if (loading) return <div className="p-8 text-center">Loading review...</div>;
   if (!result) return <div className="p-8 text-center">Result not found</div>;
@@ -105,6 +106,32 @@ export default function ReviewPage() {
       }
   };
 
+  const getFormattedJson = () => {
+      if (!question) return {};
+      
+      const answers: Record<string, string> = {};
+      let correctAnswer = '';
+
+      question.options.forEach((opt, index) => {
+          const label = String.fromCharCode(65 + index);
+          answers[label] = opt.content;
+          if (opt.isCorrect) {
+              correctAnswer += correctAnswer ? `, ${label}` : label;
+          }
+      });
+
+      return {
+          exam: "AWS Certified Solutions Architect - Associate SAA-C03",
+          topic: 1,
+          question_number: question.id,
+          question: question.content,
+          answers: answers,
+          correct_answer: correctAnswer,
+          timestamp: new Date().toLocaleString(),
+          source: "N/A"
+      };
+  };
+
   return (
     <div className="flex flex-col h-screen bg-gray-100">
       {/* Header */}
@@ -114,9 +141,17 @@ export default function ReviewPage() {
              <h1 className="text-xl font-bold text-gray-900">Exam Review</h1>
              <div className="text-sm text-gray-500">Question {currentQuestionIndex + 1} of {uniqueQuestions.length}</div>
           </div>
-          <Link to={`/result/${id}`} className="text-indigo-600 hover:text-indigo-500 font-medium">
-            Back to Result
-          </Link>
+          <div className="flex items-center gap-4">
+              <button 
+                  onClick={() => setJsonModalOpen(true)}
+                  className="text-gray-500 hover:text-gray-900 text-sm font-medium"
+              >
+                  View JSON
+              </button>
+              <Link to={`/result/${id}`} className="text-indigo-600 hover:text-indigo-500 font-medium">
+                Back to Result
+              </Link>
+          </div>
         </div>
       </div>
 
@@ -133,7 +168,7 @@ export default function ReviewPage() {
                     </div>
 
                     <div className="prose max-w-none text-gray-900 whitespace-pre-wrap">
-                        {question.content}
+                        <ReactMarkdown>{question.content}</ReactMarkdown>
                     </div>
 
                     <div className="mt-6 space-y-3">
@@ -172,7 +207,9 @@ export default function ReviewPage() {
                         {question.explanation && (
                             <div className="rounded-md bg-blue-50 p-4 mb-4">
                             <h4 className="text-sm font-bold text-blue-800">Explanation:</h4>
-                            <p className="mt-2 text-sm text-blue-700 whitespace-pre-wrap">{question.explanation}</p>
+                            <div className="mt-2 text-sm text-blue-700 whitespace-pre-wrap">
+                                <ReactMarkdown>{question.explanation}</ReactMarkdown>
+                            </div>
                             </div>
                         )}
                         
@@ -209,6 +246,12 @@ export default function ReviewPage() {
             </div>
         </div>
       </div>
+
+      <JsonViewModal 
+        isOpen={jsonModalOpen} 
+        onClose={() => setJsonModalOpen(false)} 
+        data={getFormattedJson()} 
+      />
     </div>
   );
 }

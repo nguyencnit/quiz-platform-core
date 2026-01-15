@@ -18,42 +18,83 @@ services:
     networks:
       - quiz-network
 
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: quiz_platform_backend
+  minio:
+    image: minio/minio
+    container_name: quiz_platform_minio
     restart: always
     ports:
-      - '3000:3000'
-    depends_on:
-      - db
+      - '9000:9000'
+      - '9001:9001'
     environment:
-      DB_HOST: db
-      DB_PORT: 3306
-      DB_USERNAME: user
-      DB_PASSWORD: password123
-      DB_DATABASE: quiz_platform_db
-      JWT_SECRET: supersecretkey123
-      JWT_EXPIRATION: 1d
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
     networks:
       - quiz-network
 
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: quiz_platform_frontend
-    restart: always
-    ports:
-      - '80:80'
+  # Create default bucket
+  createbuckets:
+    image: minio/mc
     depends_on:
-      - backend
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      /usr/bin/mc config host add myminio http://minio:9000 minioadmin minioadmin;
+      /usr/bin/mc mb myminio/quiz-assets;
+      /usr/bin/mc policy set public myminio/quiz-assets;
+      exit 0;
+      "
     networks:
       - quiz-network
+
+#  backend:
+#    build:
+#      context: ./backend
+#      dockerfile: Dockerfile
+#    container_name: quiz_platform_backend
+#    restart: always
+#    ports:
+#      - '3000:3000'
+#    depends_on:
+#      - db
+#      - minio
+#    environment:
+#      DB_HOST: db
+#      DB_PORT: 3306
+#      DB_USERNAME: user
+#      DB_PASSWORD: password123
+#      DB_DATABASE: quiz_platform_db
+#      JWT_SECRET: supersecretkey123
+#      JWT_EXPIRATION: 1d
+#      # MinIO Config
+#      S3_ENDPOINT: http://minio:9000
+#      S3_REGION: us-east-1
+#      S3_ACCESS_KEY: minioadmin
+#      S3_SECRET_KEY: minioadmin
+#      S3_BUCKET: quiz-assets
+#      # Public URL for frontend to access images
+#      S3_PUBLIC_URL: http://localhost:9000/quiz-assets
+#    networks:
+#      - quiz-network
+
+#  frontend:
+#    build:
+#      context: ./frontend
+#      dockerfile: Dockerfile
+#    container_name: quiz_platform_frontend
+#    restart: always
+#    ports:
+#      - '80:80'
+#    depends_on:
+#      - backend
+#    networks:
+#      - quiz-network
 
 volumes:
   db_data:
+  minio_data:
 
 networks:
   quiz-network:

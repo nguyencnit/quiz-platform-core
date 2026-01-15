@@ -26,6 +26,26 @@ export default function ResultPage() {
     }
   }, [id]);
 
+  const downloadPdf = async () => {
+      try {
+          const response = await api.get(`/exam-sessions/${id}/pdf`, {
+              responseType: 'blob', // Important for binary data
+          });
+          
+          // Create a link to download the blob
+          const url = window.URL.createObjectURL(new Blob([response.data]));
+          const link = document.createElement('a');
+          link.href = url;
+          link.setAttribute('download', `exam-report-${id}.pdf`);
+          document.body.appendChild(link);
+          link.click();
+          link.parentNode?.removeChild(link);
+      } catch (error) {
+          console.error('Failed to download PDF', error);
+          alert('Failed to download PDF');
+      }
+  };
+
   if (loading) return <div className="p-8 text-center">Loading result...</div>;
   if (!result) return <div className="p-8 text-center">Result not found</div>;
 
@@ -49,7 +69,6 @@ export default function ResultPage() {
 
   uniqueQuestions.forEach(q => {
       const userAns = answersByQuestion[q.id] || [];
-      // Filter out undefined/null selectedOption
       const selectedOptionIds = userAns
           .map(ua => ua.selectedOption?.id)
           .filter((id): id is number => id !== undefined);
@@ -113,6 +132,12 @@ export default function ResultPage() {
               >
                 Review All Answers
               </Link>
+              <button
+                onClick={downloadPdf}
+                className="rounded-md bg-gray-100 px-3.5 py-2.5 text-sm font-semibold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-200"
+              >
+                Download PDF
+              </button>
             </div>
           </div>
         </div>
